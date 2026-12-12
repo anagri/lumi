@@ -2,10 +2,11 @@
 
     EMBEDDING_MODEL=<new model> python -m lumi.migrate
 
-Builds the next collection (`lumi_chunks_v2` after `lumi_chunks_v1`), re-embeds every source into it and checks
-the point count, then points the alias at it in one atomic step. Lumi keeps answering from the old collection until
-the swap. The old collection stays for rollback (point the alias back); delete it by hand after 7 days. Deploy the
-API with the new EMBEDDING_MODEL right after the swap: until then its questions are embedded with the old model.
+Builds the next collection (`lumi_chunks_v2` after `lumi_chunks_v1`) with the new model's vector size, re-embeds
+every source into it and checks the point count, then points the alias at it in one atomic step. Lumi keeps
+answering from the old collection until the swap. The old collection stays for rollback (point the alias back);
+delete it by hand after 7 days. Deploy the API with the new EMBEDDING_MODEL right after the swap: until then its
+questions are embedded with the old model.
 """
 
 from __future__ import annotations
@@ -22,8 +23,9 @@ log = logging.getLogger("lumi.migrate")
 
 def migrate(settings: Settings, store: Store, embedder: Embedder) -> str:
     old, new = store.live(), store.next_version()
-    store.create(new)
-    log.info("%s: building %s (%s); the alias stays on %s until it is complete", store.alias, new, embedder.model, old)
+    store.create(new, embedder.dimension)
+    log.info("%s: building %s (%s, %d-d); the alias stays on %s until it is complete",
+             store.alias, new, embedder.model, embedder.dimension, old)
     total = sum(ingest_source(s, settings, store, embedder, full=True, collection=new) for s in SOURCES)
     count = store.count(new)
     if count != total:
